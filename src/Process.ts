@@ -6,11 +6,16 @@ export interface AdviseHint {
     replaceText: string;
 }
 
+type Config = import('vscode').WorkspaceConfiguration;
 
 export default class Process {
-    constructor(private config: any) {}
+    constructor(private config: Config) {}
     private regPx: RegExp = /([-]?[\d.]+)p(x)?/;
     private regPxAll: RegExp = /([-]?[\d.]+)px/g;
+
+    updateConfig(config: Config): void {
+        this.config = config;
+    }
 
     convert(text: string): Array<AdviseHint> {
         let match = text.match(this.regPx);

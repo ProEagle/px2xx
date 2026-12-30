@@ -17,8 +17,14 @@ export function activate(context: vscode.ExtensionContext) {
 
 
 
-	let config = vscode.workspace.getConfiguration("px2xx");
-	const process = new Process(config);
+	const getConfig = () => vscode.workspace.getConfiguration("px2xx");
+	const process = new Process(getConfig());
+	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+		if (event.affectsConfiguration("px2xx")) {
+			process.updateConfig(getConfig());
+		}
+	}));
+
 	const provider = new Provider(process);
 	const LANS = ['html', 'vue', 'css', 'less', 'scss', 'sass', 'stylus'];
 

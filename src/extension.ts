@@ -33,6 +33,17 @@ export function activate(context: vscode.ExtensionContext) {
 		let providerDisposable = vscode.languages.registerCompletionItemProvider(lan, provider);
 		context.subscriptions.push(providerDisposable);
 	}
+
+	context.subscriptions.push(vscode.commands.registerTextEditorCommand('extension.px2xx', (textEditor, edit) => {
+		const document = textEditor.document;
+		let selection: vscode.Range = textEditor.selection;
+		if (selection.isEmpty) {
+			const lastLine = document.lineAt(document.lineCount - 1);
+			selection = new vscode.Range(new vscode.Position(0, 0), lastLine.range.end);
+		}
+		const text = document.getText(selection);
+		edit.replace(selection, process.convertAll(text));
+	}));
 }
 
 // this method is called when your extension is deactivated

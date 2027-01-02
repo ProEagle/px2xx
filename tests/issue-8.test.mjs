@@ -36,6 +36,7 @@ async function start() {
     const settings = Object.fromEntries(Object.entries(properties).map(([key, prop]) => [key, prop.default]));
     const subscriptions = [];
     const registrations = [];
+    const commandRegistrations = [];
     const listeners = new Set();
     const listenerDisposables = [];
     let reads = 0;
@@ -63,6 +64,14 @@ async function start() {
                 return disposable;
             },
         },
+        commands: {
+            registerTextEditorCommand(command, callback) {
+                const disposable = { dispose() {} };
+                commandRegistrations.push({ command, callback, disposable });
+                return disposable;
+            },
+        },
+        Position: class { constructor(line, character) { this.line = line; this.character = character; } },
         Range: class { constructor(start, end) { this.start = start; this.end = end; } },
         CompletionItem: class { constructor(label, kind) { this.label = label; this.kind = kind; } },
         CompletionItemKind: { Snippet: 14 },
@@ -70,7 +79,7 @@ async function start() {
     extension.activate({ subscriptions });
     return {
         provider: registrations.find(item => item.language === 'css').provider,
-        registrations, subscriptions, listenerDisposables,
+        registrations, commandRegistrations, subscriptions, listenerDisposables,
         get reads() { return reads; },
         change(key, value) {
             settings[key] = value;
@@ -134,12 +143,33 @@ test('one configuration listener is subscribed and can be disposed', async () =>
     const host = await start();
     assert.equal(host.listenerDisposables.length, 1);
     const [listener] = host.listenerDisposables;
-    assert.equal(host.subscriptions.length, 8);
-    for (const disposable of [listener, ...host.registrations.map(item => item.disposable)]) {
+    assert.equal(host.subscriptions.length, 9);
+    for (const disposable of [listener, ...host.registrations.map(item => item.disposable), ...host.commandRegistrations.map(item => item.disposable)]) {
         assert.equal(host.subscriptions.filter(item => item === disposable).length, 1);
     }
     listener.dispose();
     host.change('px2xx.width', 375);
     assert.equal(host.reads, 1);
     await expectHints(host.provider, 75, ['10vw', '11.2444vh', '1rem', '75xx']);
+});
+
+test('px2xx command is registered and converts all px in the document', async () => {
+    const host = await start();
+    assert.deepStrictEqual(host.commandRegistrations.map(item => item.command), ['extension.px2xx']);
+    const [registration] = host.commandRegistrations;
+    const text = 'width: 75px; height: 10px;';
+    const edits = [];
+    const document = {
+        lineCount: 1,
+        lineAt: () => ({ range: { end: { character: text.length } } }),
+        getText: () => text,
+    };
+    const textEditor = { document, selection: { isEmpty: true } };
+    registration.callback(textEditor, { replace: (range, value) => edits.push({ range, value }) });
+    assert.equal(edits.length, 1);
+    assert.equal(edits[0].value, 'width: 10vw; height: 1.3333vw;');
+    host.change('px2xx.width', 375);
+    edits.length = 0;
+    registration.callback(textEditor, { replace: (range, value) => edits.push({ range, value }) });
+    assert.equal(edits[0].value, 'width: 20vw; height: 2.6667vw;');
 });
